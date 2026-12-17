@@ -60,9 +60,6 @@ function previewResponse(method, url) {
         { HostName: 'office-nas', DNSName: 'office-nas.tailnet-a1b2.ts.net.', OS: 'linux', Online: false, TailscaleIPs: ['100.101.102.106'], PublicKey: 'nodekey:cc33445566778899001122aabbccddeeff0011223355', LastSeen: iso(3 * 3600 * 1000), LastHandshake: '0001-01-01T00:00:00Z' }
       ])
     }
-    if (url.includes('/info/dockernetworks')) {
-      return [{ Options: { 'com.docker.network.bridge.name': 'spr-tailscale' }, IPAM: { Config: [{ Subnet: '100.64.10.0/24' }] } }]
-    }
   }
   return true // all mutations succeed in preview
 }

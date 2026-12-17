@@ -195,61 +195,6 @@ const SPRTailscale = () => {
       })
   }, [])
 
-  const getTailscaleContainerIP = (matchName, callback) => {
-    api
-      .get('/info/dockernetworks')
-      .then((docker) => {
-        let networked = docker.filter(
-          (n) => n.Options && n.Options['com.docker.network.bridge.name']
-        )
-
-        for (let n of networked) {
-          let iface = n.Options['com.docker.network.bridge.name']
-          if (n.IPAM?.Config?.[0]?.Subnet) {
-            if (iface == matchName) {
-              callback(n.IPAM.Config[0].Subnet)
-            }
-          }
-        }
-      })
-      .catch((err) => {})
-  }
-
-  const setCustomInterface = (done) => {
-    getTailscaleContainerIP('spr-tailscale', (subnet) => {
-      //hack
-      let [ipAddress] = subnet.split('/')
-      let octets = ipAddress.split('.')
-      octets[3] = '2'
-      let containerIP = octets.join('.')
-
-      let crule = {
-        RuleName: 'spr-tailscale-api-access',
-        Disabled: false,
-        SrcIP: containerIP,
-        Interface: 'spr-tailscale',
-        Policies: ['wan', 'dns', 'api'],
-        Groups: [],
-        Tags: []
-      }
-
-      api
-        .put('/firewall/custom_interface', crule)
-        .then(done)
-        .catch(async (err) => {
-          let msg = ''
-          if (err.response) {
-            msg = await err.response.text() // setup already done
-          }
-          if (!msg.includes('Duplicate rule')) {
-            showAlert('Error', `Failed to set custom firewall rule ${msg}.`)
-          } else {
-            done()
-          }
-        })
-    })
-  }
-
   const handleReset = async () => {
     setTailscaleAuthKey('')
     setConfigured(false)
@@ -276,36 +221,36 @@ const SPRTailscale = () => {
         TailScaleAuthKey: tailscaleAuthKey.trim(),
         AdvertiseExitNode: exitNode
       })
-      .then((res) => {
-        setCustomInterface(() => {
-          api
-            .put('/plugins/spr-tailscale/up', {})
-            .then((res) => {
-              let result = {}
-              try {
-                result = typeof res === 'string' ? JSON.parse(res) : res
-              } catch (e) {}
+      // the API applies the spr-tailscale firewall rule from plugin.json's
+      // NetworkCapabilities, so the UI only needs to bring tailscale up
+      .then(() =>
+        api
+          .put('/plugins/spr-tailscale/up', {})
+          .then((res) => {
+            let result = {}
+            try {
+              result = typeof res === 'string' ? JSON.parse(res) : res
+            } catch (e) {}
 
-              if (result.Success === false) {
-                // surface the real control-plane error, e.g.
-                // "invalid key: API key kpP6QX4mZ921CNTRL not valid"
-                let detail = result.Args?.Detail ? `\n\n${result.Args.Detail}` : ''
-                showAlert('Tailscale Login Failed', `${result.Message}${detail}`)
-                return
-              }
+            if (result.Success === false) {
+              // surface the real control-plane error, e.g.
+              // "invalid key: API key kpP6QX4mZ921CNTRL not valid"
+              let detail = result.Args?.Detail ? `\n\n${result.Args.Detail}` : ''
+              showAlert('Tailscale Login Failed', `${result.Message}${detail}`)
+              return
+            }
 
-              showAlert('Success', 'Setup completed successfully!')
-              setConfigured(true)
-            })
-            .catch(async (err) => {
-              let msg = ''
-              if (err.response) {
-                msg = await err.response.text()
-              }
-              showAlert('Error', `Failed to bring tailscale up. ${msg}`)
-            })
-        })
-      })
+            showAlert('Success', 'Setup completed successfully!')
+            setConfigured(true)
+          })
+          .catch(async (err) => {
+            let msg = ''
+            if (err.response) {
+              msg = await err.response.text()
+            }
+            showAlert('Error', `Failed to bring tailscale up. ${msg}`)
+          })
+      )
       .catch(async (err) => {
         let msg = ''
         if (err.response) {
